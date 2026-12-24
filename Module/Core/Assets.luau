@@ -1,12 +1,7 @@
 local Host = require(script.Parent.Host)
 local getCustomAsset = Host.getCustomAsset
-local SafeHttpGet = Host.SafeHttpGet
 local Storage = require(script.Parent.Storage)
-local HasFS = Storage.HasFS
 local SafeIsFile = Storage.SafeIsFile
-local SafeReadFile = Storage.SafeReadFile
-local SafeWriteFile = Storage.SafeWriteFile
-local EnsureFolder = Storage.EnsureFolder
 
 local function SafeFontFromId(id: number, fallbackEnum: Enum.Font): Font
 	local ok, font = pcall(Font.fromId, id)
@@ -95,13 +90,20 @@ local glyphs = {
 }
 local registered = {}
 
+local function IsAssetUri(value: string): boolean
+	return value:match("^rbxassetid://%d+$") ~= nil
+		or value:match("^rbxasset://%S+$") ~= nil
+		or value:match("^rbxgameasset://%S+$") ~= nil
+		or value:match("^rbxthumb://%S+$") ~= nil
+end
+
 function Icons.Register(name: string, asset: string | number)
 	assert(type(name) == "string" and name ~= "", "Expected an icon name")
 	local uri = tostring(asset)
 	if uri:match("^%d+$") then
 		uri = "rbxassetid://" .. uri
 	end
-	assert(uri:match("^rbxasset") or uri:match("^rbxthumb"), "Expected a Roblox asset")
+	assert(IsAssetUri(uri), "Expected a Roblox asset")
 	registered[name:lower()] = uri
 end
 
@@ -128,94 +130,6 @@ end
 IconMappings.ClassKinds = ClassKinds
 Icons.IconMappings = IconMappings
 
-local function IsAssetUri(asset: any): boolean
-	if typeof(asset) == "string" then
-		return asset:match("^rbxasset") ~= nil
-			or asset:match("^rbxthumb") ~= nil
-			or asset:match("^https?://") ~= nil
-	end
-	return false
-end
-
-local ResolvedAssetCache: { [string]: string } = {}
-local function ResolveAsset(asset: (string | number)?, cacheFolder: string?): string
-	if asset == nil or asset == "" then
-		return ""
-	end
-	if typeof(asset) == "number" then
-		return "rbxassetid://" .. tostring(math.floor(asset))
-	end
-	local source = tostring(asset)
-	if source == "" then
-		return ""
-	end
-	if ResolvedAssetCache[source] then
-		return ResolvedAssetCache[source]
-	end
-	if source:match("^%d+$") then
-		return "rbxassetid://" .. source
-	end
-	if source:match("^rbxasset") or source:match("^rbxthumb") then
-		return source
-	end
-	if source:match("^https?://") then
-		if HasFS and getCustomAsset then
-			local cleanUrl = source:match("^([^?#]+)") or source
-			local rawName = (cleanUrl:match("([^/]+)$") or "asset.png"):gsub("[^%w_%.]", "")
-			local extension = rawName:match("(%.%w+)$") or ".png"
-			local hash = 0
-			for i = 1, #source do
-				hash = (hash * 31 + string.byte(source, i)) % 1000000007
-			end
-			local directory = (cacheFolder or "StealthxUI") .. "/Assets"
-			local localPath = directory .. "/a_" .. tostring(hash) .. extension
-			EnsureFolder(directory)
-
-			local function isValidFile(path: string): boolean
-				if not SafeIsFile(path) then
-					return false
-				end
-				local readSuccess, data = SafeReadFile(path)
-				if not readSuccess or type(data) ~= "string" or #data < 64 then
-					return false
-				end
-				local head = data:sub(1, 25):lower()
-				return not head:find("404") and not head:find("<html") and not head:find("<!doctype")
-			end
-
-			if not isValidFile(localPath) then
-				local okFetch, body = SafeHttpGet(source)
-				if okFetch and type(body) == "string" and #body >= 64 then
-					local head = body:sub(1, 25):lower()
-					if not head:find("404") and not head:find("<html") and not head:find("<!doctype") then
-						SafeWriteFile(localPath, body)
-					end
-				end
-			end
-
-			if isValidFile(localPath) then
-				local resolved, uri = pcall(getCustomAsset, localPath)
-				if resolved and type(uri) == "string" and uri ~= "" then
-					ResolvedAssetCache[source] = uri
-					return uri
-				end
-			end
-		end
-		return source
-	end
-	if HasFS and getCustomAsset then
-		local checked, exists = pcall(isfile, source)
-		if checked and exists then
-			local resolved, uri = pcall(getCustomAsset, source)
-			if resolved and type(uri) == "string" and uri ~= "" then
-				ResolvedAssetCache[source] = uri
-				return uri
-			end
-		end
-	end
-	return source
-end
-
 local function NormalizeIcon(icon: (string | number)?): string
 	if typeof(icon) == "number" then
 		return "rbxassetid://" .. tostring(math.floor(icon))
@@ -224,7 +138,24 @@ local function NormalizeIcon(icon: (string | number)?): string
 		if icon:match("^%d+$") then
 			return "rbxassetid://" .. icon
 		end
+		if icon:find("://", 1, true) and not IsAssetUri(icon) then
+			return ""
+		end
 		return icon
+	end
+	return ""
+end
+
+local function ResolveAsset(asset: (string | number)?): string
+	local value = NormalizeIcon(asset)
+	if IsAssetUri(value) then
+		return value
+	end
+	if value ~= "" and getCustomAsset and SafeIsFile(value) then
+		local ok, uri = pcall(getCustomAsset, value)
+		if ok and type(uri) == "string" and IsAssetUri(uri) then
+			return uri
+		end
 	end
 	return ""
 end

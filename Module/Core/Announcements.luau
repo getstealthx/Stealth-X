@@ -1,6 +1,5 @@
 local Host = require(script.Parent.Host)
 local copyToClipboard = Host.copyToClipboard
-local SafeHttpGet = Host.SafeHttpGet
 local Runtime = require(script.Parent.Runtime)
 local Services = Runtime.Services
 local Radius = Runtime.Radius
@@ -8,49 +7,21 @@ local Assets = require(script.Parent.Assets)
 local Fonts = Assets.Fonts
 local ResolveAsset = Assets.ResolveAsset
 local Interface = require(script.Parent.Interface)
-local Notifications = require(script.Parent.Notifications)
-local ParseHexColor = Notifications.ParseHexColor
 
-local function CreateAnnouncementController(ParentGui: ScreenGui, TopToast, IsUnloadedFn: () -> boolean)
+local function CreateAnnouncementController(ParentGui: ScreenGui, IsUnloadedFn: () -> boolean)
 	local SemiBoldInter = Font.new(Fonts.Inter.Family, Enum.FontWeight.SemiBold)
 	local MediumInter = Font.new(Fonts.Inter.Family, Enum.FontWeight.Medium)
 
 	local Controller = {
-		ActivePopup = nil :: GuiObject?,
-		PollingStarted = false,
+		ActivePopup = nil :: ScreenGui?,
 	}
-
-	local function FetchJson(baseUrl: string): any
-		if type(baseUrl) ~= "string" or baseUrl == "" then
-			return nil
-		end
-		local ok, body = SafeHttpGet(baseUrl)
-		if not ok or type(body) ~= "string" or body == "" then
-			return nil
-		end
-		local decoded, data = pcall(function()
-			return Services.HttpService:JSONDecode(body)
-		end)
-		if decoded and type(data) == "table" then
-			return data
-		end
-		return nil
-	end
-
-	local function FetchPayload(primaryUrl: string, fallbackUrl: string?): any
-		local payload = FetchJson(primaryUrl)
-		if payload then
-			return payload
-		end
-		return if fallbackUrl then FetchJson(fallbackUrl) else nil
-	end
 
 	function Controller:ShowPopup(options: {
 		Title: string?,
 		Content: string?,
 		Type: string?,
 		Code: string?,
-		Image: string?,
+		Image: (string | number)?,
 		Link: string?,
 		LinkTitle: string?,
 		Transparency: number?,
@@ -143,8 +114,8 @@ local function CreateAnnouncementController(ParentGui: ScreenGui, TopToast, IsUn
 		})
 		local CardScale = Interface.New("UIScale", { Scale = 0.94, Parent = Card })
 
-		if type(options.Image) == "string" and options.Image:match("%S") then
-			local imgAsset = ResolveAsset(options.Image, "announcement_bg.png")
+		if options.Image then
+			local imgAsset = ResolveAsset(options.Image)
 			if imgAsset and imgAsset ~= "" then
 				Interface.New("ImageLabel", {
 					BackgroundTransparency = 1,
@@ -322,6 +293,7 @@ local function CreateAnnouncementController(ParentGui: ScreenGui, TopToast, IsUn
 				Parent = CodeBox,
 			})
 			local CopyCodeBtn = Interface.New("TextButton", {
+				Visible = copyToClipboard ~= nil,
 				AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.new(1, 0, 0.5, 0),
 				Size = UDim2.fromOffset(76, 24),
@@ -336,8 +308,8 @@ local function CreateAnnouncementController(ParentGui: ScreenGui, TopToast, IsUn
 				Parent = CodeBox,
 			})
 			CopyCodeBtn.MouseButton1Click:Connect(function()
-				if copyToClipboard then
-					pcall(copyToClipboard, giveawayCode)
+				if not copyToClipboard or not pcall(copyToClipboard, giveawayCode) then
+					return
 				end
 				CopyCodeBtn.Text = "Copied"
 				task.delay(1.4, function()
@@ -411,7 +383,7 @@ local function CreateAnnouncementController(ParentGui: ScreenGui, TopToast, IsUn
 			Parent = Footer,
 		})
 
-		if linkUrl then
+		if linkUrl and copyToClipboard then
 			local LinkBtn = Interface.New("TextButton", {
 				AutomaticSize = Enum.AutomaticSize.X,
 				Size = UDim2.fromOffset(0, 30),
@@ -428,8 +400,8 @@ local function CreateAnnouncementController(ParentGui: ScreenGui, TopToast, IsUn
 				Parent = Footer,
 			})
 			LinkBtn.MouseButton1Click:Connect(function()
-				if copyToClipboard then
-					pcall(copyToClipboard, linkUrl)
+				if not copyToClipboard or not pcall(copyToClipboard, linkUrl) then
+					return
 				end
 				LinkBtn.Text = "Copied"
 				task.delay(1.4, function()
@@ -463,213 +435,6 @@ local function CreateAnnouncementController(ParentGui: ScreenGui, TopToast, IsUn
 			:Play()
 
 		return { Close = ClosePopup, Screen = Root }
-	end
-
-	function Controller:StartPolling(customUrl: string?, fallbackUrl: string?)
-		if self.PollingStarted or not customUrl or customUrl == "" then
-			return
-		end
-		self.PollingStarted = true
-		local shownPopups, activePopups, pendingPopups, processingPopup = {}, {}, {}, false
-		local shownNotifies, activeNotifies, pendingNotifies, processingNotify = {}, {}, {}, false
-
-		local function RunNotifyQueue()
-			if processingNotify or #pendingNotifies == 0 then
-				return
-			end
-			processingNotify = true
-			task.spawn(function()
-				while not IsUnloadedFn() and #pendingNotifies > 0 do
-					local item = table.remove(pendingNotifies, 1)
-					local entry, key, signature = item.entry, item.key, item.signature
-					if activeNotifies[key] == signature then
-						local finished = false
-						local duration = tonumber(entry.duration)
-						if not duration or duration <= 0 then
-							duration = 4
-						end
-						local controller = TopToast:Show({
-							Title = entry.title,
-							Description = entry.description,
-							TitleIcon = entry.icon,
-							Content = entry.content,
-							Color = ParseHexColor(entry.color),
-							Transparency = entry.transparent,
-							Duration = duration,
-							OnClosed = function()
-								finished = true
-							end,
-						})
-						local deadline = os.clock() + duration + 2
-						while not IsUnloadedFn() and not finished and os.clock() < deadline do
-							if activeNotifies[key] ~= signature then
-								if controller and controller.Close then
-									controller.Close()
-								end
-								break
-							end
-							task.wait(0.15)
-						end
-						if not IsUnloadedFn() and #pendingNotifies > 0 then
-							task.wait(0.3)
-						end
-					end
-				end
-				processingNotify = false
-			end)
-		end
-
-		local function RunPopupQueue()
-			if processingPopup or #pendingPopups == 0 then
-				return
-			end
-			processingPopup = true
-			task.spawn(function()
-				while not IsUnloadedFn() and #pendingPopups > 0 do
-					local item = table.remove(pendingPopups, 1)
-					local entry, key, signature = item.entry, item.key, item.signature
-					while
-						not IsUnloadedFn()
-						and activePopups[key] == signature
-						and self.ActivePopup
-						and self.ActivePopup.Parent
-					do
-						task.wait(0.2)
-					end
-					if IsUnloadedFn() then
-						break
-					end
-					if activePopups[key] == signature then
-						local content = tostring(entry.content or "")
-						local code = nil
-						if tostring(entry.type or ""):lower() == "giveaway" then
-							if type(entry.code) == "string" then
-								code = entry.code:match("^%s*(.-)%s*$")
-								if code == "" then
-									code = nil
-								end
-							end
-							local firstLine = content:match("^[^\r\n]*") or ""
-							local plainLine = firstLine:gsub("<[^>]*>", "")
-							local parsed = plainLine:match("^%s*[Cc][Oo][Dd][Ee]%s*:%s*(.-)%s*$")
-								or plainLine:match(
-									"^%s*[Rr][Ee][Dd][Ee][Ee][Mm]%s+[Cc][Oo][Dd][Ee]%s*:%s*(.-)%s*$"
-								)
-							if parsed and parsed ~= "" and (not code or code == parsed) then
-								code = parsed
-								content = content:sub(#firstLine + 1):gsub("^%s+", "")
-							end
-						end
-						local link = if type(entry.links) == "table" then entry.links[1] else entry.links
-						local controller = self:ShowPopup({
-							Title = entry.title,
-							Content = content,
-							Type = entry.type,
-							Code = code,
-							Image = entry.image,
-							Link = link,
-							LinkTitle = entry.linktitle,
-							Transparency = entry.transparent,
-						})
-						while not IsUnloadedFn() and controller.Screen and controller.Screen.Parent do
-							if activePopups[key] ~= signature then
-								controller.Close()
-							end
-							task.wait(0.2)
-						end
-					end
-				end
-				processingPopup = false
-			end)
-		end
-
-		local function applyPayload(payload)
-			if IsUnloadedFn() or type(payload) ~= "table" then
-				return
-			end
-			if type(payload.notify) == "table" then
-				local current = {}
-				for idx, entry in ipairs(payload.notify) do
-					if type(entry) ~= "table" then
-						continue
-					end
-					local placeId = tonumber(entry.placeid)
-					if
-						entry.enabled == true
-						and (placeId == nil or placeId == 0 or placeId == game.PlaceId)
-						and type(entry.title) == "string"
-						and entry.title:match("%S")
-						and type(entry.content) == "string"
-						and entry.content:match("%S")
-					then
-						local key = tostring(entry.id or idx)
-						local signature = Services.HttpService:JSONEncode({
-							entry.title,
-							entry.description or "",
-							entry.content,
-							entry.icon or "",
-							entry.transparent or "",
-							entry.duration or "",
-						})
-						current[key] = signature
-						if shownNotifies[key] ~= signature then
-							table.insert(pendingNotifies, { entry = entry, key = key, signature = signature })
-						end
-					end
-				end
-				activeNotifies = current
-				shownNotifies = current
-				RunNotifyQueue()
-			end
-			if type(payload.announcements) == "table" then
-				local current = {}
-				for idx, entry in ipairs(payload.announcements) do
-					if type(entry) ~= "table" then
-						continue
-					end
-					local placeId = tonumber(entry.placeid)
-					if
-						entry.enabled == true
-						and (placeId == nil or placeId == 0 or placeId == game.PlaceId)
-						and type(entry.title) == "string"
-						and entry.title:match("%S")
-						and type(entry.content) == "string"
-						and entry.content:gsub("<[^>]*>", ""):match("%S")
-					then
-						local link = if type(entry.links) == "table" then entry.links[1] else entry.links
-						local key = tostring(entry.id or idx)
-						local signature = Services.HttpService:JSONEncode({
-							entry.title,
-							entry.content,
-							entry.type or "",
-							entry.code or "",
-							entry.image or "",
-							entry.transparent or "",
-							link or "",
-							entry.linktitle or "",
-						})
-						current[key] = signature
-						if shownPopups[key] ~= signature then
-							table.insert(pendingPopups, { entry = entry, key = key, signature = signature })
-						end
-					end
-				end
-				activePopups = current
-				shownPopups = current
-				RunPopupQueue()
-			end
-		end
-		task.spawn(function()
-			while not IsUnloadedFn() do
-				applyPayload(FetchPayload(customUrl, fallbackUrl))
-				for _ = 1, 60 do
-					if IsUnloadedFn() then
-						break
-					end
-					task.wait(1)
-				end
-			end
-		end)
 	end
 
 	function Controller:Destroy()

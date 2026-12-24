@@ -108,9 +108,6 @@ return function(StealthxUI)
 		PreloadTabs: boolean?,
 		LazyTabDelay: number?,
 		Singleton: boolean?,
-		AnnouncePopup: boolean?,
-		AnnouncementUrl: string?,
-		AnnouncementFallbackUrl: string?,
 		Key: string?,
 		OnUnload: (() -> ())?,
 	}?)
@@ -245,7 +242,7 @@ return function(StealthxUI)
 			return UIScale.Scale
 		end
 
-		local Background = CreateWindowBackground(Options, MainFrame, WindowRadius, ConfigFolder)
+		local Background = CreateWindowBackground(Options, MainFrame, WindowRadius)
 
 		local ResizeHandles = AttachResize(DragController, {
 			MainFrame = MainFrame,
@@ -605,7 +602,7 @@ return function(StealthxUI)
 			Language = Language,
 		})
 		local header = createHeader(MainFrame, Language, Options, WindowRadius, AcrylicEnabled, Title, Logo)
-		local AnnounceController = CreateAnnouncementController(ScreenGui, TopToast, function()
+		local AnnounceController = CreateAnnouncementController(ScreenGui, function()
 			return Unloaded
 		end)
 		local WindowAPI = {
@@ -1121,16 +1118,13 @@ return function(StealthxUI)
 			Content: string?,
 			Type: string?,
 			Code: string?,
-			Image: string?,
+			Image: (string | number)?,
 			Link: string?,
 			LinkTitle: string?,
 			Transparency: number?,
 			OnClosed: (() -> ())?,
 		})
 			return AnnounceController:ShowPopup(opts)
-		end
-		function WindowAPI:StartAnnouncements(customUrl: string?, fallbackUrl: string?)
-			AnnounceController:StartPolling(customUrl, fallbackUrl)
 		end
 		function WindowAPI:LockAll(reason: string?)
 			WindowLockedAll = true
@@ -1181,10 +1175,6 @@ return function(StealthxUI)
 		function WindowAPI:CreateLoadingScreen(settings)
 			return StealthxUI:CreateLoadingScreen(settings)
 		end
-		if Options.AnnouncePopup == true or (Options :: any).Announcements == true then
-			AnnounceController:StartPolling(Options.AnnouncementUrl, Options.AnnouncementFallbackUrl)
-		end
-
 		function WindowAPI:SetAcrylic(enabled: boolean)
 			AcrylicEnabled = enabled
 			ApplyAcrylicSurface()

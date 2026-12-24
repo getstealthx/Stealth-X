@@ -1,10 +1,41 @@
 local library = assert(entry())
-local window = library:CreateWindow({ Title = "Test", AnnouncePopup = true })
+local external = "https://example.invalid/test"
+local window = library:CreateWindow({
+	Title = "Test",
+	AnnouncePopup = true,
+	AnnouncementUrl = external,
+	AnnouncementFallbackUrl = external,
+	BackgroundImage = external,
+})
+assert(window.StartAnnouncements == nil and window.Announcements.StartPolling == nil)
+assert(library.ResolveAsset(external) == "")
+assert(library.ResolveAsset(123) == "rbxassetid://123")
+local closed = 0
+local popup = window:ShowAnnouncement({
+	Title = "News",
+	Content = "Local message",
+	Image = external,
+	OnClosed = function()
+		closed += 1
+	end,
+})
+assert(popup.Screen and popup.Screen.Parent)
+popup.Close()
+popup.Close()
+frames(2)
+assert(closed == 1)
 assert(window.ScreenGui.Parent == game:GetPlayerGui())
 assert(not next(window.Tabs))
 assert(requestCount == 0)
 local tab = window:AddTab("Main")
 local section = tab:AddLeftSection("Test")
+window.Notify.success("Saved")
+local media = section:AddImage({ Image = external })
+assert(media.ImageLabel.Image == "")
+media:SetImage(123)
+assert(media.ImageLabel.Image == "rbxassetid://123")
+media:SetImage(external)
+assert(media.ImageLabel.Image == "")
 local toggle = section:AddToggle("toggle", { Title = "A", Default = true })
 assert(toggle.Value)
 toggle:SetValue(false)

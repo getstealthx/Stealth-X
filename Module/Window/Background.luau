@@ -4,7 +4,7 @@ local Assets = require(script.Parent.Parent.Core.Assets)
 local ResolveAsset = Assets.ResolveAsset
 local Interface = require(script.Parent.Parent.Core.Interface)
 
-local function CreateWindowBackground(options, frame, radius, folder)
+local function CreateWindowBackground(options, frame, radius)
 	local source = options.BackgroundImage
 	if source == nil then
 		source = options.Background
@@ -85,7 +85,7 @@ local function CreateWindowBackground(options, frame, radius, folder)
 			return
 		end
 		task.spawn(function()
-			local uri = ResolveAsset(value, folder)
+			local uri = ResolveAsset(value)
 			-- Asset resolution may finish after the user changes the image.
 			if disposed or requestId ~= revision then
 				return

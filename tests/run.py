@@ -56,6 +56,13 @@ def main():
     args = parser.parse_args()
     subprocess.run([sys.executable, str(ROOT / "build.py"), "--check"], check=True)
     bundle = read("dist/StealthxUI.luau")
+    forbidden = re.search(
+        r"\b(?:StartAnnouncements|StartPolling|SafeHttpGet|HttpGet|HttpPost|RequestAsync|"
+        r"GetAsync|PostAsync|http_request|httpRequest|AnnouncementUrl|AnnouncementFallbackUrl)\b",
+        bundle,
+    )
+    if forbidden:
+        raise SystemExit(f"Unexpected networking API in standalone build: {forbidden.group()}")
     methods = set(re.findall(r"function (\w+[.:]\w+)\(", bundle))
     methods.update(re.findall(r"(Interface\.Create\w+) = Create", bundle))
     missing = set(read("tests/api.txt").splitlines()) - methods

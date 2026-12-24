@@ -83,13 +83,6 @@ modules["Core/Host"] = (function()
 		or (typeof(protect_gui) == "function" and protect_gui)
 		or nil
 
-	local httpRequest = (typeof(request) == "function" and request)
-		or (typeof(http_request) == "function" and http_request)
-		or (type(syn) == "table" and typeof(syn.request) == "function" and syn.request)
-		or (type(http) == "table" and typeof(http.request) == "function" and http.request)
-		or (type(fluxus) == "table" and typeof(fluxus.request) == "function" and fluxus.request)
-		or nil
-
 	local copyToClipboard = (typeof(setclipboard) == "function" and setclipboard)
 		or (typeof(toclipboard) == "function" and toclipboard)
 		or (typeof(set_clipboard) == "function" and set_clipboard)
@@ -113,34 +106,11 @@ modules["Core/Host"] = (function()
 		return "Roblox"
 	end
 
-	local function SafeHttpGet(url: string): (boolean, string?)
-		if type(url) ~= "string" or not url:match("^https?://%S+$") then
-			return false, nil
-		end
-		if httpRequest then
-			local success, response = pcall(httpRequest, { Url = url, Method = "GET" })
-			if success and type(response) == "table" and type(response.Body) == "string" then
-				local status = tonumber(response.StatusCode)
-				if response.Success or (status and status >= 200 and status < 300) then
-					return true, response.Body
-				end
-			end
-		end
-		local success, body = pcall(function()
-			return game:HttpGet(url)
-		end)
-		if success and type(body) == "string" then
-			return true, body
-		end
-		return false, nil
-	end
-
 	return {
 		protectGui = protectGui,
 		copyToClipboard = copyToClipboard,
 		getCustomAsset = getCustomAsset,
 		IdentifyExecutorName = IdentifyExecutorName,
-		SafeHttpGet = SafeHttpGet,
 	}
 end)()
 
@@ -408,13 +378,8 @@ end)()
 modules["Core/Assets"] = (function()
 	local Host = modules["Core/Host"]
 	local getCustomAsset = Host.getCustomAsset
-	local SafeHttpGet = Host.SafeHttpGet
 	local Storage = modules["Core/Storage"]
-	local HasFS = Storage.HasFS
 	local SafeIsFile = Storage.SafeIsFile
-	local SafeReadFile = Storage.SafeReadFile
-	local SafeWriteFile = Storage.SafeWriteFile
-	local EnsureFolder = Storage.EnsureFolder
 
 	local function SafeFontFromId(id: number, fallbackEnum: Enum.Font): Font
 		local ok, font = pcall(Font.fromId, id)
@@ -503,13 +468,20 @@ modules["Core/Assets"] = (function()
 	}
 	local registered = {}
 
+	local function IsAssetUri(value: string): boolean
+		return value:match("^rbxassetid://%d+$") ~= nil
+			or value:match("^rbxasset://%S+$") ~= nil
+			or value:match("^rbxgameasset://%S+$") ~= nil
+			or value:match("^rbxthumb://%S+$") ~= nil
+	end
+
 	function Icons.Register(name: string, asset: string | number)
 		assert(type(name) == "string" and name ~= "", "Expected an icon name")
 		local uri = tostring(asset)
 		if uri:match("^%d+$") then
 			uri = "rbxassetid://" .. uri
 		end
-		assert(uri:match("^rbxasset") or uri:match("^rbxthumb"), "Expected a Roblox asset")
+		assert(IsAssetUri(uri), "Expected a Roblox asset")
 		registered[name:lower()] = uri
 	end
 
@@ -536,94 +508,6 @@ modules["Core/Assets"] = (function()
 	IconMappings.ClassKinds = ClassKinds
 	Icons.IconMappings = IconMappings
 
-	local function IsAssetUri(asset: any): boolean
-		if typeof(asset) == "string" then
-			return asset:match("^rbxasset") ~= nil
-				or asset:match("^rbxthumb") ~= nil
-				or asset:match("^https?://") ~= nil
-		end
-		return false
-	end
-
-	local ResolvedAssetCache: { [string]: string } = {}
-	local function ResolveAsset(asset: (string | number)?, cacheFolder: string?): string
-		if asset == nil or asset == "" then
-			return ""
-		end
-		if typeof(asset) == "number" then
-			return "rbxassetid://" .. tostring(math.floor(asset))
-		end
-		local source = tostring(asset)
-		if source == "" then
-			return ""
-		end
-		if ResolvedAssetCache[source] then
-			return ResolvedAssetCache[source]
-		end
-		if source:match("^%d+$") then
-			return "rbxassetid://" .. source
-		end
-		if source:match("^rbxasset") or source:match("^rbxthumb") then
-			return source
-		end
-		if source:match("^https?://") then
-			if HasFS and getCustomAsset then
-				local cleanUrl = source:match("^([^?#]+)") or source
-				local rawName = (cleanUrl:match("([^/]+)$") or "asset.png"):gsub("[^%w_%.]", "")
-				local extension = rawName:match("(%.%w+)$") or ".png"
-				local hash = 0
-				for i = 1, #source do
-					hash = (hash * 31 + string.byte(source, i)) % 1000000007
-				end
-				local directory = (cacheFolder or "StealthxUI") .. "/Assets"
-				local localPath = directory .. "/a_" .. tostring(hash) .. extension
-				EnsureFolder(directory)
-
-				local function isValidFile(path: string): boolean
-					if not SafeIsFile(path) then
-						return false
-					end
-					local readSuccess, data = SafeReadFile(path)
-					if not readSuccess or type(data) ~= "string" or #data < 64 then
-						return false
-					end
-					local head = data:sub(1, 25):lower()
-					return not head:find("404") and not head:find("<html") and not head:find("<!doctype")
-				end
-
-				if not isValidFile(localPath) then
-					local okFetch, body = SafeHttpGet(source)
-					if okFetch and type(body) == "string" and #body >= 64 then
-						local head = body:sub(1, 25):lower()
-						if not head:find("404") and not head:find("<html") and not head:find("<!doctype") then
-							SafeWriteFile(localPath, body)
-						end
-					end
-				end
-
-				if isValidFile(localPath) then
-					local resolved, uri = pcall(getCustomAsset, localPath)
-					if resolved and type(uri) == "string" and uri ~= "" then
-						ResolvedAssetCache[source] = uri
-						return uri
-					end
-				end
-			end
-			return source
-		end
-		if HasFS and getCustomAsset then
-			local checked, exists = pcall(isfile, source)
-			if checked and exists then
-				local resolved, uri = pcall(getCustomAsset, source)
-				if resolved and type(uri) == "string" and uri ~= "" then
-					ResolvedAssetCache[source] = uri
-					return uri
-				end
-			end
-		end
-		return source
-	end
-
 	local function NormalizeIcon(icon: (string | number)?): string
 		if typeof(icon) == "number" then
 			return "rbxassetid://" .. tostring(math.floor(icon))
@@ -632,7 +516,24 @@ modules["Core/Assets"] = (function()
 			if icon:match("^%d+$") then
 				return "rbxassetid://" .. icon
 			end
+			if icon:find("://", 1, true) and not IsAssetUri(icon) then
+				return ""
+			end
 			return icon
+		end
+		return ""
+	end
+
+	local function ResolveAsset(asset: (string | number)?): string
+		local value = NormalizeIcon(asset)
+		if IsAssetUri(value) then
+			return value
+		end
+		if value ~= "" and getCustomAsset and SafeIsFile(value) then
+			local ok, uri = pcall(getCustomAsset, value)
+			if ok and type(uri) == "string" and IsAssetUri(uri) then
+				return uri
+			end
 		end
 		return ""
 	end
@@ -2020,7 +1921,6 @@ modules["Core/Notifications"] = (function()
 
 	return {
 		CreateSonner = CreateSonner,
-		ParseHexColor = ParseHexColor,
 		CreateTopToast = CreateTopToast,
 	}
 end)()
@@ -2049,7 +1949,7 @@ modules["Window/Background"] = (function()
 	local ResolveAsset = Assets.ResolveAsset
 	local Interface = modules["Core/Interface"]
 
-	local function CreateWindowBackground(options, frame, radius, folder)
+	local function CreateWindowBackground(options, frame, radius)
 		local source = options.BackgroundImage
 		if source == nil then
 			source = options.Background
@@ -2130,7 +2030,7 @@ modules["Window/Background"] = (function()
 				return
 			end
 			task.spawn(function()
-				local uri = ResolveAsset(value, folder)
+				local uri = ResolveAsset(value)
 				-- Asset resolution may finish after the user changes the image.
 				if disposed or requestId ~= revision then
 					return
@@ -4428,7 +4328,6 @@ end)()
 modules["Core/Announcements"] = (function()
 	local Host = modules["Core/Host"]
 	local copyToClipboard = Host.copyToClipboard
-	local SafeHttpGet = Host.SafeHttpGet
 	local Runtime = modules["Core/Runtime"]
 	local Services = Runtime.Services
 	local Radius = Runtime.Radius
@@ -4436,49 +4335,21 @@ modules["Core/Announcements"] = (function()
 	local Fonts = Assets.Fonts
 	local ResolveAsset = Assets.ResolveAsset
 	local Interface = modules["Core/Interface"]
-	local Notifications = modules["Core/Notifications"]
-	local ParseHexColor = Notifications.ParseHexColor
 
-	local function CreateAnnouncementController(ParentGui: ScreenGui, TopToast, IsUnloadedFn: () -> boolean)
+	local function CreateAnnouncementController(ParentGui: ScreenGui, IsUnloadedFn: () -> boolean)
 		local SemiBoldInter = Font.new(Fonts.Inter.Family, Enum.FontWeight.SemiBold)
 		local MediumInter = Font.new(Fonts.Inter.Family, Enum.FontWeight.Medium)
 
 		local Controller = {
-			ActivePopup = nil :: GuiObject?,
-			PollingStarted = false,
+			ActivePopup = nil :: ScreenGui?,
 		}
-
-		local function FetchJson(baseUrl: string): any
-			if type(baseUrl) ~= "string" or baseUrl == "" then
-				return nil
-			end
-			local ok, body = SafeHttpGet(baseUrl)
-			if not ok or type(body) ~= "string" or body == "" then
-				return nil
-			end
-			local decoded, data = pcall(function()
-				return Services.HttpService:JSONDecode(body)
-			end)
-			if decoded and type(data) == "table" then
-				return data
-			end
-			return nil
-		end
-
-		local function FetchPayload(primaryUrl: string, fallbackUrl: string?): any
-			local payload = FetchJson(primaryUrl)
-			if payload then
-				return payload
-			end
-			return if fallbackUrl then FetchJson(fallbackUrl) else nil
-		end
 
 		function Controller:ShowPopup(options: {
 			Title: string?,
 			Content: string?,
 			Type: string?,
 			Code: string?,
-			Image: string?,
+			Image: (string | number)?,
 			Link: string?,
 			LinkTitle: string?,
 			Transparency: number?,
@@ -4571,8 +4442,8 @@ modules["Core/Announcements"] = (function()
 			})
 			local CardScale = Interface.New("UIScale", { Scale = 0.94, Parent = Card })
 
-			if type(options.Image) == "string" and options.Image:match("%S") then
-				local imgAsset = ResolveAsset(options.Image, "announcement_bg.png")
+			if options.Image then
+				local imgAsset = ResolveAsset(options.Image)
 				if imgAsset and imgAsset ~= "" then
 					Interface.New("ImageLabel", {
 						BackgroundTransparency = 1,
@@ -4750,6 +4621,7 @@ modules["Core/Announcements"] = (function()
 					Parent = CodeBox,
 				})
 				local CopyCodeBtn = Interface.New("TextButton", {
+					Visible = copyToClipboard ~= nil,
 					AnchorPoint = Vector2.new(1, 0.5),
 					Position = UDim2.new(1, 0, 0.5, 0),
 					Size = UDim2.fromOffset(76, 24),
@@ -4764,8 +4636,8 @@ modules["Core/Announcements"] = (function()
 					Parent = CodeBox,
 				})
 				CopyCodeBtn.MouseButton1Click:Connect(function()
-					if copyToClipboard then
-						pcall(copyToClipboard, giveawayCode)
+					if not copyToClipboard or not pcall(copyToClipboard, giveawayCode) then
+						return
 					end
 					CopyCodeBtn.Text = "Copied"
 					task.delay(1.4, function()
@@ -4839,7 +4711,7 @@ modules["Core/Announcements"] = (function()
 				Parent = Footer,
 			})
 
-			if linkUrl then
+			if linkUrl and copyToClipboard then
 				local LinkBtn = Interface.New("TextButton", {
 					AutomaticSize = Enum.AutomaticSize.X,
 					Size = UDim2.fromOffset(0, 30),
@@ -4856,8 +4728,8 @@ modules["Core/Announcements"] = (function()
 					Parent = Footer,
 				})
 				LinkBtn.MouseButton1Click:Connect(function()
-					if copyToClipboard then
-						pcall(copyToClipboard, linkUrl)
+					if not copyToClipboard or not pcall(copyToClipboard, linkUrl) then
+						return
 					end
 					LinkBtn.Text = "Copied"
 					task.delay(1.4, function()
@@ -4891,213 +4763,6 @@ modules["Core/Announcements"] = (function()
 				:Play()
 
 			return { Close = ClosePopup, Screen = Root }
-		end
-
-		function Controller:StartPolling(customUrl: string?, fallbackUrl: string?)
-			if self.PollingStarted or not customUrl or customUrl == "" then
-				return
-			end
-			self.PollingStarted = true
-			local shownPopups, activePopups, pendingPopups, processingPopup = {}, {}, {}, false
-			local shownNotifies, activeNotifies, pendingNotifies, processingNotify = {}, {}, {}, false
-
-			local function RunNotifyQueue()
-				if processingNotify or #pendingNotifies == 0 then
-					return
-				end
-				processingNotify = true
-				task.spawn(function()
-					while not IsUnloadedFn() and #pendingNotifies > 0 do
-						local item = table.remove(pendingNotifies, 1)
-						local entry, key, signature = item.entry, item.key, item.signature
-						if activeNotifies[key] == signature then
-							local finished = false
-							local duration = tonumber(entry.duration)
-							if not duration or duration <= 0 then
-								duration = 4
-							end
-							local controller = TopToast:Show({
-								Title = entry.title,
-								Description = entry.description,
-								TitleIcon = entry.icon,
-								Content = entry.content,
-								Color = ParseHexColor(entry.color),
-								Transparency = entry.transparent,
-								Duration = duration,
-								OnClosed = function()
-									finished = true
-								end,
-							})
-							local deadline = os.clock() + duration + 2
-							while not IsUnloadedFn() and not finished and os.clock() < deadline do
-								if activeNotifies[key] ~= signature then
-									if controller and controller.Close then
-										controller.Close()
-									end
-									break
-								end
-								task.wait(0.15)
-							end
-							if not IsUnloadedFn() and #pendingNotifies > 0 then
-								task.wait(0.3)
-							end
-						end
-					end
-					processingNotify = false
-				end)
-			end
-
-			local function RunPopupQueue()
-				if processingPopup or #pendingPopups == 0 then
-					return
-				end
-				processingPopup = true
-				task.spawn(function()
-					while not IsUnloadedFn() and #pendingPopups > 0 do
-						local item = table.remove(pendingPopups, 1)
-						local entry, key, signature = item.entry, item.key, item.signature
-						while
-							not IsUnloadedFn()
-							and activePopups[key] == signature
-							and self.ActivePopup
-							and self.ActivePopup.Parent
-						do
-							task.wait(0.2)
-						end
-						if IsUnloadedFn() then
-							break
-						end
-						if activePopups[key] == signature then
-							local content = tostring(entry.content or "")
-							local code = nil
-							if tostring(entry.type or ""):lower() == "giveaway" then
-								if type(entry.code) == "string" then
-									code = entry.code:match("^%s*(.-)%s*$")
-									if code == "" then
-										code = nil
-									end
-								end
-								local firstLine = content:match("^[^\r\n]*") or ""
-								local plainLine = firstLine:gsub("<[^>]*>", "")
-								local parsed = plainLine:match("^%s*[Cc][Oo][Dd][Ee]%s*:%s*(.-)%s*$")
-									or plainLine:match(
-										"^%s*[Rr][Ee][Dd][Ee][Ee][Mm]%s+[Cc][Oo][Dd][Ee]%s*:%s*(.-)%s*$"
-									)
-								if parsed and parsed ~= "" and (not code or code == parsed) then
-									code = parsed
-									content = content:sub(#firstLine + 1):gsub("^%s+", "")
-								end
-							end
-							local link = if type(entry.links) == "table" then entry.links[1] else entry.links
-							local controller = self:ShowPopup({
-								Title = entry.title,
-								Content = content,
-								Type = entry.type,
-								Code = code,
-								Image = entry.image,
-								Link = link,
-								LinkTitle = entry.linktitle,
-								Transparency = entry.transparent,
-							})
-							while not IsUnloadedFn() and controller.Screen and controller.Screen.Parent do
-								if activePopups[key] ~= signature then
-									controller.Close()
-								end
-								task.wait(0.2)
-							end
-						end
-					end
-					processingPopup = false
-				end)
-			end
-
-			local function applyPayload(payload)
-				if IsUnloadedFn() or type(payload) ~= "table" then
-					return
-				end
-				if type(payload.notify) == "table" then
-					local current = {}
-					for idx, entry in ipairs(payload.notify) do
-						if type(entry) ~= "table" then
-							continue
-						end
-						local placeId = tonumber(entry.placeid)
-						if
-							entry.enabled == true
-							and (placeId == nil or placeId == 0 or placeId == game.PlaceId)
-							and type(entry.title) == "string"
-							and entry.title:match("%S")
-							and type(entry.content) == "string"
-							and entry.content:match("%S")
-						then
-							local key = tostring(entry.id or idx)
-							local signature = Services.HttpService:JSONEncode({
-								entry.title,
-								entry.description or "",
-								entry.content,
-								entry.icon or "",
-								entry.transparent or "",
-								entry.duration or "",
-							})
-							current[key] = signature
-							if shownNotifies[key] ~= signature then
-								table.insert(pendingNotifies, { entry = entry, key = key, signature = signature })
-							end
-						end
-					end
-					activeNotifies = current
-					shownNotifies = current
-					RunNotifyQueue()
-				end
-				if type(payload.announcements) == "table" then
-					local current = {}
-					for idx, entry in ipairs(payload.announcements) do
-						if type(entry) ~= "table" then
-							continue
-						end
-						local placeId = tonumber(entry.placeid)
-						if
-							entry.enabled == true
-							and (placeId == nil or placeId == 0 or placeId == game.PlaceId)
-							and type(entry.title) == "string"
-							and entry.title:match("%S")
-							and type(entry.content) == "string"
-							and entry.content:gsub("<[^>]*>", ""):match("%S")
-						then
-							local link = if type(entry.links) == "table" then entry.links[1] else entry.links
-							local key = tostring(entry.id or idx)
-							local signature = Services.HttpService:JSONEncode({
-								entry.title,
-								entry.content,
-								entry.type or "",
-								entry.code or "",
-								entry.image or "",
-								entry.transparent or "",
-								link or "",
-								entry.linktitle or "",
-							})
-							current[key] = signature
-							if shownPopups[key] ~= signature then
-								table.insert(pendingPopups, { entry = entry, key = key, signature = signature })
-							end
-						end
-					end
-					activePopups = current
-					shownPopups = current
-					RunPopupQueue()
-				end
-			end
-			task.spawn(function()
-				while not IsUnloadedFn() do
-					applyPayload(FetchPayload(customUrl, fallbackUrl))
-					for _ = 1, 60 do
-						if IsUnloadedFn() then
-							break
-						end
-						task.wait(1)
-					end
-				end
-			end)
 		end
 
 		function Controller:Destroy()
@@ -5906,7 +5571,7 @@ modules["Controls/Media"] = (function()
 	local DefaultTweenInfo = Runtime.DefaultTweenInfo
 	local Radius = Runtime.Radius
 	local Assets = modules["Core/Assets"]
-	local NormalizeIcon = Assets.NormalizeIcon
+	local ResolveAsset = Assets.ResolveAsset
 	local Interface = modules["Core/Interface"]
 
 	return function(Section, context)
@@ -6149,7 +5814,7 @@ modules["Controls/Media"] = (function()
 				BackgroundColor3 = Color3.fromRGB(10, 10, 10),
 				BackgroundTransparency = 0.4,
 				Size = UDim2.new(1, 0, 0, Options.Height or 130),
-				Image = NormalizeIcon(Options.Image),
+				Image = ResolveAsset(Options.Image),
 				ScaleType = Options.ScaleType or Enum.ScaleType.Crop,
 				ClipsDescendants = true,
 				LayoutOrder = 2,
@@ -6167,7 +5832,7 @@ modules["Controls/Media"] = (function()
 				Instance = Card,
 				ImageLabel = Img,
 				SetImage = function(_, newImg: string | number)
-					Img.Image = NormalizeIcon(newImg)
+					Img.Image = ResolveAsset(newImg)
 				end,
 				SetTitle = function(_, t: string)
 					if TitleLabel then
@@ -14780,9 +14445,6 @@ modules["Window/Create"] = (function()
 			PreloadTabs: boolean?,
 			LazyTabDelay: number?,
 			Singleton: boolean?,
-			AnnouncePopup: boolean?,
-			AnnouncementUrl: string?,
-			AnnouncementFallbackUrl: string?,
 			Key: string?,
 			OnUnload: (() -> ())?,
 		}?)
@@ -14917,7 +14579,7 @@ modules["Window/Create"] = (function()
 				return UIScale.Scale
 			end
 
-			local Background = CreateWindowBackground(Options, MainFrame, WindowRadius, ConfigFolder)
+			local Background = CreateWindowBackground(Options, MainFrame, WindowRadius)
 
 			local ResizeHandles = AttachResize(DragController, {
 				MainFrame = MainFrame,
@@ -15277,7 +14939,7 @@ modules["Window/Create"] = (function()
 				Language = Language,
 			})
 			local header = createHeader(MainFrame, Language, Options, WindowRadius, AcrylicEnabled, Title, Logo)
-			local AnnounceController = CreateAnnouncementController(ScreenGui, TopToast, function()
+			local AnnounceController = CreateAnnouncementController(ScreenGui, function()
 				return Unloaded
 			end)
 			local WindowAPI = {
@@ -15793,16 +15455,13 @@ modules["Window/Create"] = (function()
 				Content: string?,
 				Type: string?,
 				Code: string?,
-				Image: string?,
+				Image: (string | number)?,
 				Link: string?,
 				LinkTitle: string?,
 				Transparency: number?,
 				OnClosed: (() -> ())?,
 			})
 				return AnnounceController:ShowPopup(opts)
-			end
-			function WindowAPI:StartAnnouncements(customUrl: string?, fallbackUrl: string?)
-				AnnounceController:StartPolling(customUrl, fallbackUrl)
 			end
 			function WindowAPI:LockAll(reason: string?)
 				WindowLockedAll = true
@@ -15853,10 +15512,6 @@ modules["Window/Create"] = (function()
 			function WindowAPI:CreateLoadingScreen(settings)
 				return StealthxUI:CreateLoadingScreen(settings)
 			end
-			if Options.AnnouncePopup == true or (Options :: any).Announcements == true then
-				AnnounceController:StartPolling(Options.AnnouncementUrl, Options.AnnouncementFallbackUrl)
-			end
-
 			function WindowAPI:SetAcrylic(enabled: boolean)
 				AcrylicEnabled = enabled
 				ApplyAcrylicSurface()
@@ -16533,6 +16188,7 @@ end)()
 
 -- Module/Core/Loading.luau
 modules["Core/Loading"] = (function()
+	local Assets = modules["Core/Assets"]
 	local Runtime = modules["Core/Runtime"]
 	local Services = Runtime.Services
 	local Interface = modules["Core/Interface"]
@@ -16629,7 +16285,7 @@ modules["Core/Loading"] = (function()
 				Position = UDim2.fromScale(0.5, 0.5),
 				Size = UDim2.new(0.82, 0, 0, 150),
 				BackgroundTransparency = 1,
-				Image = tostring(config.SplashImage or DEFAULT_LOADER_SPLASH),
+				Image = Assets.ResolveAsset(config.SplashImage or DEFAULT_LOADER_SPLASH),
 				ImageTransparency = 1,
 				ScaleType = Enum.ScaleType.Fit,
 				ZIndex = 3,
@@ -16693,7 +16349,7 @@ modules["Core/Loading"] = (function()
 				LayoutOrder = 1,
 				Size = UDim2.fromOffset(16, 16),
 				BackgroundTransparency = 1,
-				Image = tostring(stages[1].icon or ""),
+				Image = Assets.ResolveAsset(stages[1].icon or ""),
 				ImageColor3 = COLORS.white,
 				ImageTransparency = 1,
 				ScaleType = Enum.ScaleType.Fit,
@@ -16821,7 +16477,7 @@ modules["Core/Loading"] = (function()
 				self.stageKey = stage.key
 				self.progress = math.clamp(safeIndex / math.max(1, tonumber(total) or #self.stages), 0, 1)
 				phaseText.Text = tostring(label or stage.label)
-				phaseIcon.Image = tostring(stage.icon or "")
+				phaseIcon.Image = Assets.ResolveAsset(stage.icon or "")
 				if self.Visible then
 					phaseIcon.ImageTransparency = 1
 					tweenObj(phaseIcon, 0.2, { ImageTransparency = 0 })

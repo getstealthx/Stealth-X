@@ -3,7 +3,7 @@ local Services = Runtime.Services
 local DefaultTweenInfo = Runtime.DefaultTweenInfo
 local Radius = Runtime.Radius
 local Assets = require(script.Parent.Parent.Core.Assets)
-local NormalizeIcon = Assets.NormalizeIcon
+local ResolveAsset = Assets.ResolveAsset
 local Interface = require(script.Parent.Parent.Core.Interface)
 
 return function(Section, context)
@@ -246,7 +246,7 @@ return function(Section, context)
 			BackgroundColor3 = Color3.fromRGB(10, 10, 10),
 			BackgroundTransparency = 0.4,
 			Size = UDim2.new(1, 0, 0, Options.Height or 130),
-			Image = NormalizeIcon(Options.Image),
+			Image = ResolveAsset(Options.Image),
 			ScaleType = Options.ScaleType or Enum.ScaleType.Crop,
 			ClipsDescendants = true,
 			LayoutOrder = 2,
@@ -264,7 +264,7 @@ return function(Section, context)
 			Instance = Card,
 			ImageLabel = Img,
 			SetImage = function(_, newImg: string | number)
-				Img.Image = NormalizeIcon(newImg)
+				Img.Image = ResolveAsset(newImg)
 			end,
 			SetTitle = function(_, t: string)
 				if TitleLabel then

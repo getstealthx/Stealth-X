@@ -1,3 +1,4 @@
+local Assets = require(script.Parent.Assets)
 local Runtime = require(script.Parent.Runtime)
 local Services = Runtime.Services
 local Interface = require(script.Parent.Interface)
@@ -94,7 +95,7 @@ return function(StealthxUI)
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.new(0.82, 0, 0, 150),
 			BackgroundTransparency = 1,
-			Image = tostring(config.SplashImage or DEFAULT_LOADER_SPLASH),
+			Image = Assets.ResolveAsset(config.SplashImage or DEFAULT_LOADER_SPLASH),
 			ImageTransparency = 1,
 			ScaleType = Enum.ScaleType.Fit,
 			ZIndex = 3,
@@ -158,7 +159,7 @@ return function(StealthxUI)
 			LayoutOrder = 1,
 			Size = UDim2.fromOffset(16, 16),
 			BackgroundTransparency = 1,
-			Image = tostring(stages[1].icon or ""),
+			Image = Assets.ResolveAsset(stages[1].icon or ""),
 			ImageColor3 = COLORS.white,
 			ImageTransparency = 1,
 			ScaleType = Enum.ScaleType.Fit,
@@ -286,7 +287,7 @@ return function(StealthxUI)
 			self.stageKey = stage.key
 			self.progress = math.clamp(safeIndex / math.max(1, tonumber(total) or #self.stages), 0, 1)
 			phaseText.Text = tostring(label or stage.label)
-			phaseIcon.Image = tostring(stage.icon or "")
+			phaseIcon.Image = Assets.ResolveAsset(stage.icon or "")
 			if self.Visible then
 				phaseIcon.ImageTransparency = 1
 				tweenObj(phaseIcon, 0.2, { ImageTransparency = 0 })

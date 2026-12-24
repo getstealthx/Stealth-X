@@ -745,6 +745,5 @@ end
 
 return {
 	CreateSonner = CreateSonner,
-	ParseHexColor = ParseHexColor,
 	CreateTopToast = CreateTopToast,
 }

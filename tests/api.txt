@@ -135,7 +135,6 @@ WindowAPI:ShowExecutionRejected
 WindowAPI:ShowRateLimit
 WindowAPI:ShowStatus
 WindowAPI:ShowWarning
-WindowAPI:StartAnnouncements
 WindowAPI:Toggle
 WindowAPI:TopNotify
 WindowAPI:Unload

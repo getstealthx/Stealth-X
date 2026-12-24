@@ -107,8 +107,9 @@ Use a built-in name such as `home`, `settings`, or `star`, or pass a Roblox asse
 
 Loading the library and running the demo require no application server, API key, or HTTP permissions. Roblox still loads fonts, images, and thumbnails through its asset services. Set `User = { Anonymous = true }` to hide the player’s name and skip the thumbnail request.
 
-- Use `ShowAnnouncement` for local announcements. To poll a JSON feed, supply your own URL through `StartAnnouncements(url)` or set both `AnnouncePopup = true` and `AnnouncementUrl`.
-- External URL requests, file caching, disk profiles, and clipboard access depend on the host environment. In a standard `LocalScript`, use Roblox assets. Control values stay in memory while the window is active.
+- Call `window:ShowAnnouncement(options)`, `window:TopNotify(options)`, or `window.Notify.success("Saved")` from your own code. The library does not poll feeds or receive owner messages. The old polling method and URL options have been removed.
+- Chat displays messages supplied by your app. Your callbacks decide what happens when someone sends a message or refreshes the tab.
+- Use Roblox asset IDs or Roblox asset URIs for images. HTTP downloads and caching have been removed. Local image files, disk profiles, and clipboard actions require host support.
 - `BuildConfigSection` hides profile management when file access is unavailable. On supported hosts, call `SaveConfig(name)`, `LoadConfig(name)`, or `LoadAutoloadConfig()` after registering your tabs.
 
 ## Development
