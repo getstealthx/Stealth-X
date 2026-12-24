@@ -1,18 +1,22 @@
 # StealthxUI
 
-Library UI Luau untuk sisi klien Roblox. Buat jendela dengan tab, pengaturan, pencarian, dialog, dan notifikasi dari satu `LocalScript`. Gunakan [versi satu file](dist/StealthxUI.luau) untuk memasang library atau [source modular](Module) untuk mengubah komponennya.
+StealthxUI is a client-side Luau library for Roblox. Build a window with tabs, searchable controls, dialogs, and notifications from a single `LocalScript`.
 
-## Instalasi
+[Standalone file](dist/StealthxUI.luau) · [Module source](Module) · [Demo](examples/Demo.client.luau) · [MIT license](LICENSE)
 
-Pilih salah satu cara berikut untuk memasang `ModuleScript` bernama `StealthxUI` di `ReplicatedStorage`. Semua versi memakai API yang sama.
+## Installation
 
-| Cara | Langkah |
+Choose one method to install a `ModuleScript` named `StealthxUI` in `ReplicatedStorage`. All three use the same API.
+
+| Method | Steps |
 | --- | --- |
-| Model Roblox Studio | Impor `StealthxUI.rbxmx` ke `ReplicatedStorage` dan pertahankan semua anak modul. Untuk membuat model dari repo, jalankan `python build.py --model`. |
-| Satu file | Gunakan isi [dist/StealthxUI.luau](dist/StealthxUI.luau) sebagai source satu `ModuleScript` bernama `StealthxUI`. Jika editor membatasi panjang source, gunakan model. |
-| Rojo | Petakan direktori `Module` ke `ReplicatedStorage.StealthxUI` dalam proyekmu. [default.project.json](default.project.json) memetakan library untuk build terpisah. |
+| Roblox Studio model | Run `python build.py --model` from the repository root. Import `dist/StealthxUI.rbxmx` into `ReplicatedStorage` and keep all child modules in place. |
+| Standalone file | Create a `ModuleScript` named `StealthxUI` and paste in the contents of [dist/StealthxUI.luau](dist/StealthxUI.luau). If your editor limits script length, use the Studio model. |
+| Rojo | Map the [Module](Module) directory to `ReplicatedStorage.StealthxUI` in your project. Use [default.project.json](default.project.json) to build the library separately. |
 
-Jalankan contoh berikut dari `StarterPlayer/StarterPlayerScripts` sebagai `LocalScript`. Tekan **Play** untuk menguji. **Right Ctrl** menampilkan atau menyembunyikan jendela. **Ctrl + K** membuka pencarian.
+## Quick start
+
+Create a `LocalScript` in `StarterPlayer/StarterPlayerScripts`, paste in the example below, and press **Play**. Use **Right Ctrl** to show or hide the window and **Ctrl + K** to open search.
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -36,25 +40,27 @@ panel:AddButton("Reset", function()
 end)
 ```
 
-[Demo lengkap](examples/Demo.client.luau) menghubungkan slider dengan progress bar, menggunakan dropdown untuk memilih pesan, dan membuat tab pengaturan ketika dibuka.
+The [full demo](examples/Demo.client.luau) connects a slider to a progress bar, uses a dropdown to choose a message, and builds a settings tab the first time you open it.
 
-## Menggunakan API
+## Working with controls
 
-Setiap jendela punya tabel `Flags` sendiri. Gunakan nama unik untuk kontrol yang menyimpan nilai. Misalnya, `panel:AddToggle("glass", ...)` mendaftarkan kontrol sebagai `window.Flags.glass`. Jika section memakai awalan `SavePrefix`, awalan itu menjadi bagian dari nama flag.
+Each window has its own `Flags` table. Give each control that stores a value a unique name. For example, `panel:AddToggle("glass", ...)` registers the toggle as `window.Flags.glass`. If a section has a `SavePrefix`, the prefix becomes part of the flag name.
 
-| Tujuan | Contoh |
+| Task | Example |
 | --- | --- |
-| Mengubah nilai dan memicu callback | `window.Flags.glass:SetValue(false)` |
-| Membaca nilai saat ini | `window.Flags.glass.Value` |
-| Membuat section di kolom kanan | `tab:AddRightSection("Preview")` |
-| Membuat section selebar tab | `tab:CreateSection("Display")` |
-| Memilih tab | `window:SelectTab("General")` |
-| Membuka pencarian | `window:OpenCommand()` |
-| Menampilkan notifikasi | `window:TopNotify("Saved", 3)` |
-| Menampilkan pengumuman lokal | `window:ShowAnnouncement({ Title = "News", Content = "Ready" })` |
-| Menutup jendela dan melepas koneksi | `window:Unload()` |
+| Set a value and run its callback | `window.Flags.glass:SetValue(false)` |
+| Read the current value | `window.Flags.glass.Value` |
+| Add a section to the right column | `tab:AddRightSection("Preview")` |
+| Add a full-width section | `tab:CreateSection("Display")` |
+| Select a tab | `window:SelectTab("General")` |
+| Open search | `window:OpenCommand()` |
+| Show a notification | `window:TopNotify("Saved", 3)` |
+| Show a local announcement | `window:ShowAnnouncement({ Title = "News", Content = "Ready" })` |
+| Close the window and disconnect its events | `window:Unload()` |
 
-### Tab yang dibuat saat dibuka
+### Load a tab on demand
+
+Add this code below the quick start example. Passing a function to `AddTab` lets you defer building the controls until the tab is needed.
 
 ```luau
 window:AddTab("Details", "list", function(page)
@@ -72,51 +78,53 @@ window:AddTab("Details", "list", function(page)
 end)
 ```
 
-Callback dijalankan sekali setelah berhasil. Pencarian dan pemulihan profil juga bisa memicu pembuatan tab. Gunakan `PreloadTabs = true` pada `CreateWindow` untuk memuat tab bertahap sejak awal, atau panggil `window:LoadAllTabs()` sebelum membaca semua flag.
+The tab builder runs once. Opening search or restoring a profile can also trigger it. Set `PreloadTabs = true` in `CreateWindow` to build tabs gradually at startup, or call `window:LoadAllTabs()` before reading all flags.
 
-### Kontrol
+### Available controls
 
-| Kelompok | Metode pada section |
+| Category | Section methods |
 | --- | --- |
 | Input | `AddButton`, `AddToggle`, `AddCheckbox`, `AddSlider`, `AddInput`, `AddTextarea`, `AddKeybind`, `AddColorPicker` |
-| Pilihan | `AddDropdown`, `AddRadioGroup`, `AddToggleGroup`, `AddTabs`, `AddInputGroup` |
-| Teks dan tata letak | `AddLabel`, `AddParagraph`, `AddDivider`, `AddSpacer`, `AddHStack`, `AddVStack`, `AddAccordion` |
-| Data dan status | `AddTable`, `AddPagination`, `AddStat`, `AddStats`, `AddBadge`, `AddBadges`, `AddProgressBar`, `AddAlert`, `AddEmpty`, `AddSkeleton` |
+| Selection | `AddDropdown`, `AddRadioGroup`, `AddToggleGroup`, `AddTabs`, `AddInputGroup` |
+| Text and layout | `AddLabel`, `AddParagraph`, `AddDivider`, `AddSpacer`, `AddHStack`, `AddVStack`, `AddAccordion` |
+| Data and status | `AddTable`, `AddPagination`, `AddStat`, `AddStats`, `AddBadge`, `AddBadges`, `AddProgressBar`, `AddAlert`, `AddEmpty`, `AddSkeleton` |
 | Media | `AddImage`, `AddCodeView`, `AddViewport` |
 
-Tipe dan opsi tiap kontrol ada di [Module/Controls](Module/Controls). Contoh pemanggilan semua kelompok tersedia di [tests/integration.luau](tests/integration.luau).
+See [Module/Controls](Module/Controls) for each control’s options and types. The [integration tests](tests/integration.luau) include examples from every category.
 
-### Ikon dan aset
+### Icons and assets
 
-Pakai nama bawaan seperti `home`, `settings`, atau `star`, atau berikan ID aset Roblox. Untuk menambahkan ikon bernama, panggil `StealthxUI.Icons.Register("inventory", assetId)` sebelum membangun UI. Lihat daftar simbol di [Assets.luau](Module/Core/Assets.luau). Nama yang tidak dikenali tampil sebagai titik.
+Use a built-in name such as `home`, `settings`, or `star`, or pass a Roblox asset ID. To register your own icon, call `StealthxUI.Icons.Register("inventory", assetId)` before building the UI. See [Assets.luau](Module/Core/Assets.luau) for the built-in symbols. Unknown names display as a dot.
 
-### Perubahan dari versi 2
+## Migrating from version 2
 
-- Versi 3 memakai modul lokal. Hapus loader lama dan semua opsi layanan chat dari script pemanggil.
-- `window:AddChatTab()` menyediakan tampilan pesan lokal. Gunakan `OnSend(text, tab)`, `OnFetch(tab)`, dan `tab:AddMessage({ Text = "Hello" })`. Tombol refresh memanggil `OnFetch`. Tidak ada transport atau polling pesan bawaan.
-- Ikon memakai simbol teks atau aset terdaftar. `bgAnimated` dan `logoAnimated` memakai tween lokal. Gunakan `BackgroundImage` dengan ID aset untuk memilih gambar sendiri.
-- Jendela ditempatkan di `PlayerGui`. Secara default, jendela baru mengganti jendela dengan `Key` yang sama. Bila `Key` tidak diberikan, judul menjadi kunci. Gunakan `Singleton = false` untuk mengizinkan beberapa jendela.
+- Version 3 uses local modules. Remove the old loader and chat service options from your scripts.
+- `window:AddChatTab()` provides a local message view. Handle input with `OnSend(text, tab)`, respond to the refresh button with `OnFetch(tab)`, and display messages with `tab:AddMessage({ Text = "Hello" })`. The library does not send or poll for messages.
+- Icons use text symbols or registered assets. The `bgAnimated` and `logoAnimated` options use local tweens. Set `BackgroundImage` to an asset ID to use your own image.
+- Windows appear in `PlayerGui`. By default, a new window replaces any window with the same `Key`. The key defaults to the window title. Set `Singleton = false` to allow multiple windows with the same key.
 
-## Jaringan dan penyimpanan
+## Networking and storage
 
-Memuat library dan menjalankan demo tidak memerlukan server aplikasi, kunci API, atau izin HTTP. Roblox tetap memuat font, gambar, dan thumbnail melalui layanan asetnya. `User = { Anonymous = true }` menyembunyikan nama dan melewati permintaan thumbnail pemain.
+Loading the library and running the demo require no application server, API key, or HTTP permissions. Roblox still loads fonts, images, and thumbnails through its asset services. Set `User = { Anonymous = true }` to hide the player’s name and skip the thumbnail request.
 
-- Untuk tampilan lokal gunakan `ShowAnnouncement`. Pengambilan JSON berkala hanya berjalan dengan URL yang kamu berikan melalui `StartAnnouncements(url)` atau `AnnouncePopup = true` bersama `AnnouncementUrl`.
-- Pengambilan URL eksternal, cache file, profil di disk, dan clipboard bergantung pada kemampuan host. Pada `LocalScript` standar gunakan aset Roblox. Nilai kontrol tersimpan di memori selama jendela aktif.
-- `BuildConfigSection` menyembunyikan pengelolaan profil saat akses file tidak tersedia. Di host yang mendukungnya, gunakan `SaveConfig(name)`, `LoadConfig(name)`, atau `LoadAutoloadConfig()` setelah mendaftarkan tab.
+- Use `ShowAnnouncement` for local announcements. To poll a JSON feed, supply your own URL through `StartAnnouncements(url)` or set both `AnnouncePopup = true` and `AnnouncementUrl`.
+- External URL requests, file caching, disk profiles, and clipboard access depend on the host environment. In a standard `LocalScript`, use Roblox assets. Control values stay in memory while the window is active.
+- `BuildConfigSection` hides profile management when file access is unavailable. On supported hosts, call `SaveConfig(name)`, `LoadConfig(name)`, or `LoadAutoloadConfig()` after registering your tabs.
 
-## Pengembangan
+## Development
 
-| Lokasi | Fungsi |
+| Path | Purpose |
 | --- | --- |
-| [Module/init.luau](Module/init.luau) | API publik dan daftar jendela aktif |
-| [Module/Core](Module/Core) | Pembuatan elemen, aset, input, dialog, penyimpanan, dan terjemahan |
-| [Module/Window](Module/Window) | Siklus hidup jendela, tab, header, pencarian, dan profil |
-| [Module/Controls](Module/Controls) | Kontrol per komponen dan registrasi melalui `Section.luau` |
-| [build.py](build.py) | Menggabungkan modul sesuai urutan dependensi |
-| [tests](tests) | Simulasi layanan Roblox, pengujian API, dan demo |
+| [Module/init.luau](Module/init.luau) | Public API and active windows |
+| [Module/Core](Module/Core) | UI elements, assets, input, dialogs, storage, and localization |
+| [Module/Window](Module/Window) | Window lifecycle, tabs, header, search, and profiles |
+| [Module/Controls](Module/Controls) | Individual controls and their registration in `Section.luau` |
+| [build.py](build.py) | Bundles modules in dependency order |
+| [tests](tests) | Roblox service mocks, API checks, and demo tests |
 
-Build memakai Python 3.9+ dan pustaka standar. Jalankan dari root repo.
+### Build and test
+
+The build uses Python 3.9 or later and the standard library. Run these commands from the repository root to build the standalone file, check that it matches the source, and verify the API declarations.
 
 ```sh
 python build.py
@@ -124,22 +132,22 @@ python build.py --check
 python tests/run.py --static
 ```
 
-Untuk menghasilkan model Studio, jalankan `python build.py --model`. Periksa kedua output dengan `python build.py --model --check`. Model dihasilkan di `dist/` dan diabaikan oleh Git.
+To build the Studio model as well, run `python build.py --model`. Verify both outputs with `python build.py --model --check`. Git ignores the generated model in `dist/`.
 
-Tes perilaku memerlukan Luau CLI pada `PATH` atau lokasi executable di variabel lingkungan `LUAU`.
+To run the full test suite, put the Luau CLI on your `PATH` or set the `LUAU` environment variable to the executable path.
 
 ```sh
 python tests/run.py
 ```
 
-Tes menjalankan source modular dan bundle secara terpisah dengan simulasi lokal. Sebelum merilis, buka demo di Studio dan periksa tata letak desktop dan ponsel, input sentuh, ikon, serta animasi.
+The tests run the modular source and standalone bundle separately with local mocks. Before a release, open the demo in Studio and check desktop and mobile layouts, touch input, icons, and animations.
 
-### Kontribusi
+### Contributing
 
-Edit source di `Module/`. Untuk kontrol baru, ikuti [Button.luau](Module/Controls/Button.luau) dan daftarkan di [Section.luau](Module/Controls/Section.luau). Tulis import statis di awal file dalam bentuk `local Button = require(script.Parent.Button)`. Builder memeriksa dependensi yang hilang, siklus, dan file yang belum terhubung.
+Edit the source in `Module/`. To add a control, follow [Button.luau](Module/Controls/Button.luau) and register it in [Section.luau](Module/Controls/Section.luau). Keep static imports at the top of each file using the form `local Button = require(script.Parent.Button)`. The builder checks for missing dependencies, circular imports, and unused modules.
 
-Tambahkan tes perilaku, format source dengan `stylua Module examples tests`, lalu jalankan build dan tes. Sertakan hasil build satu file dalam perubahan agar pengguna bisa langsung memakainya.
+Add a test for the new behavior, format the code with `stylua Module examples tests`, then rebuild and run the tests. Include the updated standalone file in your changes so users can use it immediately.
 
-## Lisensi
+## License
 
-Kode StealthxUI dirilis di bawah [Lisensi MIT](LICENSE). Aset Roblox yang dirujuk melalui ID tetap mengikuti izin pemilik masing-masing.
+StealthxUI is available under the [MIT License](LICENSE). Roblox assets referenced by ID remain subject to their owners’ permissions.
