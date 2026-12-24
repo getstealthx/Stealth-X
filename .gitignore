@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.rbxmx
+*.rbxm
+*.rbxl*
+sourcemap.json
+.DS_Store
+Thumbs.db
